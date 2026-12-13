@@ -1,0 +1,8 @@
+Flask
+flask-cors
+google-api-python-client
+google-auth-oauthlib
+python-dotenv
+websockets
+requests
+cryptography

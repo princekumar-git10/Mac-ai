@@ -1,0 +1,2275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mac AI</title>
+  <meta name="description" content="Mac AI — 66,000-dot interactive voice assistant. Move the light.">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("https://fonts.gstatic.com/s/geist/v5/gyByhwUxId8gMEwcGFU.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "Geist Mono";
+      src: url("https://fonts.gstatic.com/s/geistmono/v6/or3nQ6H-1_WfwkMZI_qYFrcdmg.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "Instrument Serif";
+      src: url("https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-6zUTjg.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --color-night: #0f110d;
+      --color-paper: #f0e5c8;
+      --color-dots: #c9d4b8;
+      --color-tech: #7fa8a3;
+      --color-muted: #7f8a6a;
+      --color-surface: #fff;
+      --color-ink: #111;
+      --color-line: #1111111a;
+      --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+      --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--color-night);
+    }
+
+    body {
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .page {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: var(--color-night);
+      color: var(--color-paper);
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .page[data-phase="ready"] {
+      cursor: none;
+    }
+
+    .page.ui-open {
+      cursor: auto;
+    }
+
+    .page::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.7 0 0 0 -0.6'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E");
+      background-repeat: repeat;
+      filter: invert(1);
+      opacity: 0.05;
+      z-index: 4;
+    }
+
+    /* Background Mac AI Wordmark (sits behind the 3D bust) */
+    .bg-wordmark {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      z-index: 0;
+      pointer-events: none;
+      user-select: none;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.1s;
+    }
+
+    .page[data-phase="ready"] .bg-wordmark {
+      opacity: 1;
+    }
+
+    .bg-wordmark span {
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: clamp(90px, 21vw, 320px);
+      letter-spacing: -0.045em;
+      line-height: 0.9;
+      white-space: nowrap;
+      color: rgba(240, 229, 200, 0.075);
+      transform: translateY(-2%);
+    }
+
+    .stage {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    .stage canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Loader */
+    .loader {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      z-index: 3;
+      transition: opacity 0.5s ease 0.15s;
+    }
+
+    .page[data-phase="ready"] .loader {
+      opacity: 0;
+    }
+
+    .loader .ring {
+      position: absolute;
+      width: 220px;
+      height: 220px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      overflow: visible;
+    }
+
+    .loader .ring circle {
+      fill: color-mix(in srgb, var(--color-paper) 18%, transparent);
+      transition: fill 0.25s ease, r 0.25s ease;
+    }
+
+    .loader .ring circle[data-on] {
+      fill: var(--color-paper);
+    }
+
+    .loader .counter {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -60%);
+      font-family: var(--font-mono);
+      font-size: 34px;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-paper);
+      white-space: nowrap;
+    }
+
+    .loader .counter.is-error {
+      font-size: 16px;
+      letter-spacing: 0.04em;
+    }
+
+    .loader .label {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, 26px);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      opacity: 0.5;
+      color: var(--color-paper);
+      white-space: nowrap;
+    }
+
+    /* Hero Typography */
+    .logo, .name, .tagline, .hint {
+      opacity: 0;
+      margin: 0;
+      position: absolute;
+      z-index: 5;
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), translate 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .logo {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 400;
+      color: inherit;
+      text-decoration: none;
+      top: 20px;
+      left: clamp(20px, 4vw, 64px);
+    }
+
+    .page[data-phase="ready"] .logo {
+      opacity: 0.9;
+    }
+
+    .logo:hover, .logo:focus-visible {
+      opacity: 1 !important;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      outline: none;
+    }
+
+    .name, .tagline {
+      font-family: var(--font-sans);
+      font-weight: 400;
+      font-size: clamp(17px, 1.6vw, 24px);
+      letter-spacing: -0.01em;
+      top: 50%;
+      translate: 0 calc(10px - 50%);
+      pointer-events: none;
+    }
+
+    .name {
+      left: clamp(20px, 4vw, 64px);
+      color: var(--color-paper);
+    }
+
+    .tagline {
+      right: clamp(20px, 4vw, 64px);
+      color: var(--color-muted);
+      transition-delay: 0.12s;
+    }
+
+    .page[data-phase="ready"] .name,
+    .page[data-phase="ready"] .tagline {
+      opacity: 1;
+      translate: 0 -50%;
+    }
+
+    .hint {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      white-space: nowrap;
+      bottom: 22px;
+      left: 50%;
+      translate: -50% 10px;
+      color: var(--color-paper);
+      transition-delay: 0.5s;
+      pointer-events: none;
+    }
+
+    .page[data-phase="ready"] .hint {
+      opacity: 0.45;
+      translate: -50% 0;
+    }
+
+    /* Pill */
+    .pill {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 7;
+      background: var(--color-surface);
+      color: var(--color-ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      padding: 8px 12px;
+      border-radius: 6px;
+      text-decoration: none;
+      box-shadow: 0 0 0 1px var(--color-line), 0 10px 24px -12px #0006;
+      animation: pill-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 4s both;
+      cursor: pointer;
+    }
+
+    @keyframes pill-rise {
+      0% {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* Mobile layout */
+    @media (max-width: 700px) {
+      .name, .tagline {
+        font-size: 16px;
+        top: 72px;
+        translate: 0 10px;
+      }
+      .page[data-phase="ready"] .name,
+      .page[data-phase="ready"] .tagline {
+        translate: 0 0;
+      }
+      .hint {
+        bottom: 60px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .pill {
+        padding: 6px 9px;
+        font-size: 11px;
+        bottom: 12px;
+        left: auto;
+        right: 12px;
+      }
+    }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      .loader, .hint, .bg-wordmark {
+        transition: none !important;
+      }
+      .page[data-phase="ready"] .hint {
+        translate: -50% 0;
+      }
+    }
+
+    /* =====================================================================
+       MAC AI INTEGRATION (Quiet moss-black / cream / sage-teal aesthetic)
+       ===================================================================== */
+    .mac-hud {
+      position: fixed;
+      top: 22px;
+      right: clamp(20px, 4vw, 64px);
+      z-index: 8;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s;
+    }
+
+    .page[data-phase="ready"] .mac-hud {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .mac-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 17, 13, 0.65);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(201, 212, 184, 0.16);
+      color: var(--color-paper);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      padding: 7px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: border-color 0.25s ease, background 0.25s ease, color 0.25s ease;
+    }
+
+    .mac-pill-btn:hover {
+      border-color: rgba(240, 229, 200, 0.45);
+      background: rgba(25, 28, 22, 0.85);
+    }
+
+    .mac-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--color-muted);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .mac-dot.ready {
+      background: var(--color-paper);
+    }
+
+    .mac-dot.live {
+      background: var(--color-tech);
+      box-shadow: 0 0 10px var(--color-tech);
+      animation: mac-pulse 1.8s ease-in-out infinite;
+    }
+
+    .mac-dot.speaking {
+      background: var(--color-paper);
+      box-shadow: 0 0 12px var(--color-paper);
+      animation: mac-pulse 0.9s ease-in-out infinite;
+    }
+
+    @keyframes mac-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.6; }
+    }
+
+    /* Transcript Drawer */
+    .mac-drawer {
+      position: fixed;
+      top: 66px;
+      right: clamp(20px, 4vw, 64px);
+      bottom: 66px;
+      width: min(360px, calc(100vw - 40px));
+      z-index: 9;
+      background: rgba(15, 17, 13, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(201, 212, 184, 0.14);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      cursor: auto;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .mac-drawer.open {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .mac-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(201, 212, 184, 0.1);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--color-muted);
+    }
+
+    .mac-drawer-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .mac-icon-btn {
+      background: transparent;
+      border: 1px solid rgba(201, 212, 184, 0.16);
+      color: var(--color-paper);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .mac-icon-btn:hover {
+      border-color: var(--color-paper);
+    }
+
+    .mac-transcript {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .mac-transcript::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .mac-transcript::-webkit-scrollbar-thumb {
+      background: rgba(201, 212, 184, 0.2);
+      border-radius: 2px;
+    }
+
+    .message {
+      padding: 9px 12px;
+      border-radius: 8px;
+      max-width: 90%;
+      word-wrap: break-word;
+    }
+
+    .user-msg {
+      align-self: flex-end;
+      background: rgba(127, 168, 163, 0.14);
+      border: 1px solid rgba(127, 168, 163, 0.28);
+      color: var(--color-paper);
+    }
+
+    .ai-msg {
+      align-self: flex-start;
+      background: rgba(201, 212, 184, 0.07);
+      border: 1px solid rgba(201, 212, 184, 0.14);
+      color: var(--color-dots);
+    }
+
+    .tool-card {
+      margin: 0;
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: rgba(127, 138, 106, 0.1);
+      border-left: 2px solid var(--color-tech);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--color-tech);
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+
+    .mac-drawer-footer {
+      padding: 10px 16px;
+      border-top: 1px solid rgba(201, 212, 184, 0.1);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: var(--color-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Modals (Setup & Image Preview & Info) */
+    .mac-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(15, 17, 13, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: auto;
+    }
+
+    .mac-modal.hidden {
+      display: none;
+    }
+
+    .mac-modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: #141711;
+      border: 1px solid rgba(201, 212, 184, 0.18);
+      border-radius: 14px;
+      padding: 28px;
+      color: var(--color-paper);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      position: relative;
+    }
+
+    .mac-modal-card h2, .mac-modal-card h3 {
+      margin: 0 0 8px;
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: 26px;
+      color: var(--color-paper);
+    }
+
+    .mac-modal-card p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--color-muted);
+    }
+
+    .mac-input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(201, 212, 184, 0.2);
+      background: var(--color-night);
+      color: var(--color-paper);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+
+    .mac-input:focus {
+      border-color: var(--color-tech);
+    }
+
+    .mac-btn-primary {
+      width: 100%;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 8px;
+      background: var(--color-paper);
+      color: var(--color-night);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .mac-btn-primary:hover {
+      background: var(--color-dots);
+    }
+
+    .mac-modal-link {
+      display: block;
+      margin-top: 14px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--color-tech);
+      text-decoration: none;
+    }
+
+    .mac-modal-link:hover {
+      text-decoration: underline;
+    }
+
+    .mac-modal-close {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      background: transparent;
+      border: none;
+      color: var(--color-muted);
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .mac-modal-close:hover {
+      color: var(--color-paper);
+    }
+
+    .image-modal-body img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid rgba(201, 212, 184, 0.16);
+      display: block;
+      margin-bottom: 14px;
+    }
+  </style>
+</head>
+<body>
+  <main class="page" data-phase="loading">
+    <div class="bg-wordmark" aria-hidden="true"><span>Mac AI</span></div>
+    <div class="stage" aria-hidden="true"></div>
+
+    <div class="loader" role="progressbar" aria-label="Loading the dots" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <svg class="ring" viewBox="-110 -110 220 220" aria-hidden="true"></svg>
+      <span class="counter">000</span>
+      <span class="label">66,000 dots</span>
+    </div>
+
+    <p class="hint">Move the light</p>
+
+    <!-- Quiet Mac AI Voice HUD -->
+    <div class="mac-hud">
+      <button class="mac-pill-btn" id="callBtn" type="button" title="Toggle Mac AI voice session">
+        <span class="mac-dot" id="statusDot"></span>
+        <span id="statusText">Mac AI</span>
+      </button>
+      <button class="mac-pill-btn" id="toggleDrawerBtn" type="button" title="Toggle conversation log">
+        Log
+      </button>
+    </div>
+
+    <!-- Transcript & Tool Activity Drawer -->
+    <aside class="mac-drawer" id="transcriptDrawer" aria-label="Mac AI conversation">
+      <div class="mac-drawer-header">
+        <span>Mac AI · Live</span>
+        <div class="mac-drawer-actions">
+          <button class="mac-icon-btn" id="openSetupBtn" type="button">Key</button>
+          <button class="mac-icon-btn" id="closeDrawerBtn" type="button">Close</button>
+        </div>
+      </div>
+      <div class="mac-transcript" id="transcript"></div>
+      <div class="mac-drawer-footer">
+        <span id="wakeHint">Say "Hey Mac" or click Mac AI</span>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Gemini API Key Setup Modal -->
+  <div id="setupModal" class="mac-modal hidden">
+    <div class="mac-modal-card">
+      <button class="mac-modal-close" id="closeSetupModalBtn" type="button" aria-label="Close">&times;</button>
+      <h2>Connect Mac AI</h2>
+      <p>Enter your Gemini API key to activate real-time voice conversation, calendar tools, app launching, and image generation.</p>
+      <input type="password" id="apiKey" class="mac-input" placeholder="Gemini API Key (AIza...)">
+      <button id="startSessionBtn" class="mac-btn-primary" type="button">Connect Session</button>
+      <a href="https://aistudio.google.com/" target="_blank" rel="noopener" class="mac-modal-link">Get an API key from Google AI Studio →</a>
+    </div>
+  </div>
+
+  <!-- Image Preview Lightbox Modal -->
+  <div id="imageModal" class="mac-modal hidden">
+    <div class="mac-modal-card">
+      <button class="mac-modal-close" id="closeImageModalBtn" type="button" aria-label="Close">&times;</button>
+      <h3>Generated Artwork</h3>
+      <p id="imageModalPrompt">"Prompt description"</p>
+      <div class="image-modal-body">
+        <img id="imageModalSrc" src="" alt="Generated artwork">
+      </div>
+      <a id="downloadImageBtn" href="#" download="mac-ai-artwork.png" class="mac-btn-primary" style="display:block;text-align:center;text-decoration:none;" target="_blank" rel="noopener">Download Image</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
+
+    const GLB_URL = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261115_071021_742152ba-5554-4270-9dc5-286bcff36a1a.glb';
+    const TOTAL_DOTS = 66000;
+    const RING_DOTS = 96;
+    const RING_RADIUS_PX = 92;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const pageEl = document.querySelector('.page');
+    const stageEl = document.querySelector('.stage');
+    const loaderEl = document.querySelector('.loader');
+    const ringSvg = document.querySelector('.loader .ring');
+    const counterEl = document.querySelector('.loader .counter');
+    const labelEl = document.querySelector('.loader .label');
+
+    // Build 96 ring circles clockwise from 12 o'clock
+    const ringCircles = [];
+    const svgNS = 'http://www.w3.org/2000/svg';
+    for (let i = 0; i < RING_DOTS; i++) {
+      const angle = (i / RING_DOTS) * Math.PI * 2 - Math.PI / 2;
+      const cx = (RING_RADIUS_PX * Math.cos(angle)).toFixed(2);
+      const cy = (RING_RADIUS_PX * Math.sin(angle)).toFixed(2);
+      const circle = document.createElementNS(svgNS, 'circle');
+      circle.setAttribute('cx', cx);
+      circle.setAttribute('cy', cy);
+      circle.setAttribute('r', '1.6');
+      ringSvg.appendChild(circle);
+      ringCircles.push(circle);
+    }
+
+    function setProgress(p) {
+      const clamped = Math.max(0, Math.min(1, p));
+      const pct = Math.round(clamped * 100);
+      counterEl.textContent = String(pct).padStart(3, '0');
+      loaderEl.setAttribute('aria-valuenow', String(pct));
+      for (let i = 0; i < RING_DOTS; i++) {
+        if (i / RING_DOTS < clamped) {
+          ringCircles[i].setAttribute('data-on', '');
+          ringCircles[i].setAttribute('r', '2.2');
+        } else {
+          ringCircles[i].removeAttribute('data-on');
+          ringCircles[i].setAttribute('r', '1.6');
+        }
+      }
+    }
+
+    async function fetchModelWithProgress(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const contentLength = Number(res.headers.get('Content-Length')) || 0;
+      const reader = res.body?.getReader();
+      if (!reader) {
+        const buf = await res.arrayBuffer();
+        setProgress(1);
+        return buf;
+      }
+
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        const p = contentLength > 0
+          ? received / contentLength
+          : Math.min(0.95, received / 1550000);
+        setProgress(p);
+      }
+
+      const combined = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return combined.buffer;
+    }
+
+    function buildDotsFromGeometry(geometry) {
+      const CANDIDATES = TOTAL_DOTS * 5; // 330,000
+      const dummyMesh = new THREE.Mesh(geometry);
+      const sampler = new MeshSurfaceSampler(dummyMesh).build();
+
+      const candPos = new Float32Array(CANDIDATES * 3);
+      const candNorm = new Float32Array(CANDIDATES * 3);
+      const p = new THREE.Vector3();
+      const n = new THREE.Vector3();
+
+      for (let i = 0; i < CANDIDATES; i++) {
+        sampler.sample(p, n);
+        const i3 = i * 3;
+        candPos[i3] = p.x;
+        candPos[i3 + 1] = p.y;
+        candPos[i3 + 2] = p.z;
+        candNorm[i3] = n.x;
+        candNorm[i3 + 1] = n.y;
+        candNorm[i3 + 2] = n.z;
+      }
+
+      // 1. Leaf sprig (part 2) & bust candidates
+      const leafIndices = [];
+      const bustVoxelMap = new Map();
+      const VOXEL = 0.022;
+
+      for (let i = 0; i < CANDIDATES; i++) {
+        const i3 = i * 3;
+        const x = candPos[i3];
+        const y = candPos[i3 + 1];
+        const z = candPos[i3 + 2];
+
+        const dx = x - 0.02;
+        const dz = z + 0.06;
+        if (x > 0.13 && y > 0.6 && (dx * dx + dz * dz) > 0.035) {
+          leafIndices.push(i);
+        } else {
+          const vx = Math.floor(x / VOXEL);
+          const vy = Math.floor(y / VOXEL);
+          const vz = Math.floor(z / VOXEL);
+          const key = `${vx},${vy},${vz}`;
+          let arr = bustVoxelMap.get(key);
+          if (!arr) {
+            arr = [];
+            bustVoxelMap.set(key, arr);
+          }
+          arr.push(i);
+        }
+      }
+
+      const keptLeafCount = Math.floor(leafIndices.length * 0.6);
+      const keptLeaves = leafIndices.slice(0, keptLeafCount);
+
+      // 2. Visor (parts 3 and 4)
+      // Front height map: normal z >= 0.2, x in [-0.32, 0.32], y in [0.2, 0.45], cell 0.01 x 0.01
+      const CELL = 0.01;
+      const nxCells = Math.ceil(0.64 / CELL) + 1;
+      const nyCells = Math.ceil(0.25 / CELL) + 1;
+      const heightGrid = new Float32Array(nxCells * nyCells).fill(-999);
+
+      for (let i = 0; i < CANDIDATES; i++) {
+        const i3 = i * 3;
+        const nz = candNorm[i3 + 2];
+        if (nz < 0.2) continue;
+        const x = candPos[i3];
+        const y = candPos[i3 + 1];
+        const z = candPos[i3 + 2];
+        if (x < -0.32 || x > 0.32 || y < 0.2 || y > 0.45) continue;
+        const gx = Math.floor((x + 0.32) / CELL);
+        const gy = Math.floor((y - 0.2) / CELL);
+        if (gx >= 0 && gx < nxCells && gy >= 0 && gy < nyCells) {
+          const idx = gy * nxCells + gx;
+          if (z > heightGrid[idx]) heightGrid[idx] = z;
+        }
+      }
+
+      function faceHeight(x, y) {
+        const gx = Math.floor((x + 0.32) / CELL);
+        const gy = Math.floor((y - 0.2) / CELL);
+        let maxZ = -999;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const cx = gx + dx;
+            const cy = gy + dy;
+            if (cx >= 0 && cx < nxCells && cy >= 0 && cy < nyCells) {
+              const v = heightGrid[cy * nxCells + cx];
+              if (v > maxZ) maxZ = v;
+            }
+          }
+        }
+        return maxZ;
+      }
+
+      const W = 0.215;
+      const CLEARANCE = 0.028;
+      const topEdge = (x) => 0.378 - 0.022 * Math.pow(x / W, 2);
+      const lowerEdge = (x) => 0.282 + 0.032 * Math.exp(-Math.pow(x / 0.034, 2)) + 0.026 * Math.pow(x / W, 4);
+
+      let frontMax = -999;
+      for (let x = -0.06; x <= 0.06; x += 0.005) {
+        for (let y = 0.30; y <= 0.36; y += 0.005) {
+          const h = faceHeight(x, y);
+          if (h > frontMax) frontMax = h;
+        }
+      }
+      if (frontMax < -100) frontMax = 0.22;
+      const front = frontMax + CLEARANCE;
+
+      let wrap = Infinity;
+      for (let x = -W; x <= W + 1e-6; x += 0.01) {
+        if (Math.abs(x) < 0.05) continue;
+        const y0 = lowerEdge(x);
+        const y1 = topEdge(x);
+        let need = -999;
+        for (let y = y0; y <= y1; y += 0.005) {
+          const h = faceHeight(x, y);
+          if (h > need) need = h;
+        }
+        if (need > -100) {
+          const candidateWrap = (front - need - 0.7 * CLEARANCE) / (x * x);
+          if (candidateWrap < wrap) wrap = candidateWrap;
+        }
+      }
+      if (!Number.isFinite(wrap) || wrap <= 0) wrap = 2.4;
+
+      const visorDots = [];
+      const pushVisorDot = (x, y, z, part) => {
+        const len = Math.hypot(2 * wrap * x, 0, 1);
+        visorDots.push({
+          x,
+          y,
+          z,
+          nx: (2 * wrap * x) / len,
+          ny: 0,
+          nz: 1 / len,
+          part
+        });
+      };
+
+      const lensZ = (x) => front - wrap * x * x;
+      const jitter = (amt) => (Math.random() - 0.5) * amt;
+
+      // 950 along top bar
+      for (let i = 0; i < 950; i++) {
+        const x = (Math.random() * 2 - 1) * W;
+        const t = Math.random();
+        const y = topEdge(x) - (t * t) * 0.016 + jitter(0.0015);
+        const z = lensZ(x) + 0.004 + jitter(0.002);
+        pushVisorDot(x, y, z, 3);
+      }
+
+      // 380 along lower edge
+      for (let i = 0; i < 380; i++) {
+        const x = (Math.random() * 2 - 1) * W;
+        const y = lowerEdge(x) + jitter(0.0025);
+        const z = lensZ(x) + 0.002 + jitter(0.002);
+        pushVisorDot(x, y, z, 3);
+      }
+
+      // 70 at each end
+      for (const side of [-1, 1]) {
+        const xBase = side * W;
+        const y0 = lowerEdge(xBase);
+        const y1 = topEdge(xBase);
+        for (let i = 0; i < 70; i++) {
+          const x = xBase + jitter(0.004);
+          const y = y0 + Math.random() * (y1 - y0);
+          const z = lensZ(x) + 0.002 + jitter(0.002);
+          pushVisorDot(x, y, z, 3);
+        }
+      }
+
+      // 1,500 lens dots (part 4)
+      for (let i = 0; i < 1500; i++) {
+        const x = (Math.random() * 2 - 1) * W;
+        const y0 = lowerEdge(x);
+        const y1 = topEdge(x);
+        const y = y0 + Math.random() * (y1 - y0);
+        const z = lensZ(x) + jitter(0.0015);
+        pushVisorDot(x, y, z, 4);
+      }
+
+      // 70 per side for arms (part 3)
+      for (const side of [-1, 1]) {
+        const xEnd = side * W;
+        const zEnd = lensZ(xEnd);
+        const yArm = topEdge(xEnd) - 0.008;
+        for (let i = 0; i < 70; i++) {
+          const u = Math.random();
+          const x = xEnd + side * 0.03 * u + jitter(0.002);
+          const y = yArm + jitter(0.004);
+          const z = zEnd - 0.15 * u + jitter(0.002);
+          pushVisorDot(x, y, z, 3);
+        }
+      }
+
+      // 3. Bust dots (voxel-thinned)
+      const bustNeeded = Math.max(0, TOTAL_DOTS - visorDots.length - keptLeaves.length);
+      const voxelCounts = Array.from(bustVoxelMap.values(), (arr) => arr.length);
+      let cap = 1;
+      const targetPool = 1.8 * bustNeeded;
+      let maxBucket = 1;
+      for (const c of voxelCounts) if (c > maxBucket) maxBucket = c;
+
+      let lo = 1;
+      let hi = maxBucket;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        let sum = 0;
+        for (let i = 0; i < voxelCounts.length; i++) {
+          sum += voxelCounts[i] < mid ? voxelCounts[i] : mid;
+        }
+        if (sum >= targetPool) hi = mid;
+        else lo = mid + 1;
+      }
+      cap = lo;
+
+      const bustPool = [];
+      for (const arr of bustVoxelMap.values()) {
+        const take = Math.min(arr.length, cap);
+        for (let i = 0; i < take; i++) bustPool.push(arr[i]);
+      }
+
+      // Fisher-Yates shuffle
+      for (let i = bustPool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = bustPool[i];
+        bustPool[i] = bustPool[j];
+        bustPool[j] = tmp;
+      }
+      const keptBust = bustPool.slice(0, bustNeeded);
+
+      // 4. Depth values (aShade) using first half of candidates in hash grid of cell size R = 0.03
+      const R = 0.03;
+      const R2 = R * R;
+      const halfCand = CANDIDATES >> 1;
+      const hashGrid = new Map();
+
+      for (let i = 0; i < halfCand; i++) {
+        const i3 = i * 3;
+        const hx = Math.floor(candPos[i3] / R);
+        const hy = Math.floor(candPos[i3 + 1] / R);
+        const hz = Math.floor(candPos[i3 + 2] / R);
+        const key = `${hx},${hy},${hz}`;
+        let bucket = hashGrid.get(key);
+        if (!bucket) {
+          bucket = [];
+          hashGrid.set(key, bucket);
+        }
+        bucket.push(i);
+      }
+
+      // Assemble final arrays in model units first for shade computation
+      const finalCount = keptBust.length + keptLeaves.length + visorDots.length;
+      const positions = new Float32Array(finalCount * 3);
+      const normals = new Float32Array(finalCount * 3);
+      const aPart = new Float32Array(finalCount);
+      const aRand = new Float32Array(finalCount);
+      const aShade = new Float32Array(finalCount * 2);
+
+      const ridgeRaw = new Float32Array(finalCount);
+      const nCount = new Float32Array(finalCount);
+
+      let ptr = 0;
+      const addCandidateDot = (candIdx, part) => {
+        const c3 = candIdx * 3;
+        const p3 = ptr * 3;
+        positions[p3] = candPos[c3];
+        positions[p3 + 1] = candPos[c3 + 1];
+        positions[p3 + 2] = candPos[c3 + 2];
+        normals[p3] = candNorm[c3];
+        normals[p3 + 1] = candNorm[c3 + 1];
+        normals[p3 + 2] = candNorm[c3 + 2];
+        aPart[ptr] = part;
+        aRand[ptr] = Math.random();
+        ptr++;
+      };
+
+      for (let i = 0; i < keptBust.length; i++) addCandidateDot(keptBust[i], 1);
+      for (let i = 0; i < keptLeaves.length; i++) addCandidateDot(keptLeaves[i], 2);
+      for (let i = 0; i < visorDots.length; i++) {
+        const d = visorDots[i];
+        const p3 = ptr * 3;
+        positions[p3] = d.x;
+        positions[p3 + 1] = d.y;
+        positions[p3 + 2] = d.z;
+        normals[p3] = d.nx;
+        normals[p3 + 1] = d.ny;
+        normals[p3 + 2] = d.nz;
+        aPart[ptr] = d.part;
+        aRand[ptr] = Math.random();
+        ptr++;
+      }
+
+      for (let i = 0; i < finalCount; i++) {
+        const i3 = i * 3;
+        const px = positions[i3];
+        const py = positions[i3 + 1];
+        const pz = positions[i3 + 2];
+        const nx = normals[i3];
+        const ny = normals[i3 + 1];
+        const nz = normals[i3 + 2];
+
+        const hx = Math.floor(px / R);
+        const hy = Math.floor(py / R);
+        const hz = Math.floor(pz / R);
+
+        let sumDx = 0;
+        let sumDy = 0;
+        let sumDz = 0;
+        let count = 0;
+
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const bucket = hashGrid.get(`${hx + dx},${hy + dy},${hz + dz}`);
+              if (!bucket) continue;
+              for (let k = 0; k < bucket.length; k++) {
+                const c3 = bucket[k] * 3;
+                const ox = candPos[c3] - px;
+                const oy = candPos[c3 + 1] - py;
+                const oz = candPos[c3 + 2] - pz;
+                if (ox * ox + oy * oy + oz * oz <= R2) {
+                  sumDx += ox;
+                  sumDy += oy;
+                  sumDz += oz;
+                  count++;
+                }
+              }
+            }
+          }
+        }
+
+        nCount[i] = count;
+        if (count > 0) {
+          const avgDot = ((sumDx / count) * nx + (sumDy / count) * ny + (sumDz / count) * nz) / R;
+          ridgeRaw[i] = -avgDot;
+        } else {
+          ridgeRaw[i] = 0;
+        }
+      }
+
+      // 90th percentile of |ridgeRaw| and median of nCount
+      const absRidges = new Float32Array(finalCount);
+      for (let i = 0; i < finalCount; i++) absRidges[i] = Math.abs(ridgeRaw[i]);
+      absRidges.sort();
+      const p90 = absRidges[Math.floor(finalCount * 0.9)] || 1;
+
+      const sortedCounts = Float32Array.from(nCount).sort();
+      const medianCount = sortedCounts[Math.floor(finalCount * 0.5)] || 1;
+      const denomThin = 0.55 * medianCount;
+
+      let minNonBustX = Infinity;
+      let maxNonBustX = -Infinity;
+
+      // Convert to world space: x * 2.8, y * 2.8 - 0.68, z * 2.8
+      for (let i = 0; i < finalCount; i++) {
+        const i3 = i * 3;
+        const wx = positions[i3] * 2.8;
+        const wy = positions[i3 + 1] * 2.8 - 0.68;
+        const wz = positions[i3 + 2] * 2.8;
+        positions[i3] = wx;
+        positions[i3 + 1] = wy;
+        positions[i3 + 2] = wz;
+
+        if (aPart[i] >= 2) {
+          if (wx < minNonBustX) minNonBustX = wx;
+          if (wx > maxNonBustX) maxNonBustX = wx;
+        }
+
+        const rVal = Math.max(-1, Math.min(1, ridgeRaw[i] / p90));
+        const tVal = Math.max(0, Math.min(1, 1 - nCount[i] / denomThin));
+        aShade[i * 2] = rVal;
+        aShade[i * 2 + 1] = tVal;
+      }
+
+      const outGeo = new THREE.BufferGeometry();
+      outGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      outGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      outGeo.setAttribute('aPart', new THREE.BufferAttribute(aPart, 1));
+      outGeo.setAttribute('aRand', new THREE.BufferAttribute(aRand, 1));
+      outGeo.setAttribute('aShade', new THREE.BufferAttribute(aShade, 2));
+
+      return {
+        geometry: outGeo,
+        minNonBustX: Number.isFinite(minNonBustX) ? minNonBustX : -0.6,
+        maxNonBustX: Number.isFinite(maxNonBustX) ? maxNonBustX : 0.6
+      };
+    }
+
+    // Scene, camera, renderer setup
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(dpr);
+    renderer.setClearColor(0x0f110d, 0);
+    stageEl.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+    const target = new THREE.Vector3(0, -0.15, 0);
+
+    const ringCenter = new THREE.Vector3(0, -0.15, 0);
+    let ringRadiusWorld = 0.5;
+
+    function onResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const aspect = w / Math.max(1, h);
+      renderer.setSize(w, h, false);
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+
+      const tan15 = Math.tan(THREE.MathUtils.degToRad(15));
+      const dist = Math.max(2.35 / tan15, 1.7 / (tan15 * aspect));
+      camera.position.set(0, -0.15, dist);
+      camera.lookAt(target);
+
+      const worldPerPx = (2 * dist * tan15) / Math.max(1, h);
+      ringRadiusWorld = RING_RADIUS_PX * worldPerPx;
+
+      if (bustMaterial) {
+        bustMaterial.uniforms.uRingRadius.value = ringRadiusWorld;
+      }
+    }
+
+    // Bust Shader
+    const bustVertexShader = /* glsl */`
+      attribute float aPart;
+      attribute float aRand;
+      attribute vec2 aShade;
+
+      uniform float uTime;
+      uniform float uAssemble;
+      uniform float uSize;
+      uniform float uGlint;
+      uniform float uShine;
+      uniform vec2 uHead;
+      uniform vec3 uLight;
+      uniform vec3 uRingCenter;
+      uniform float uRingRadius;
+      uniform float uAudio;
+
+      varying float vPart;
+      varying float vBrightness;
+      varying float vGlint;
+      varying float vShine;
+      varying float vAlpha;
+
+      mat3 rotY(float a) {
+        float c = cos(a);
+        float s = sin(a);
+        return mat3(c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c);
+      }
+
+      mat3 rotX(float a) {
+        float c = cos(a);
+        float s = sin(a);
+        return mat3(1.0, 0.0, 0.0, 0.0, c, -s, 0.0, s, c);
+      }
+
+      void main() {
+        vPart = aPart;
+        float r2 = fract(sin(aRand * 91.7) * 43758.5453);
+
+        // 1. Head turn
+        float headWeight = smoothstep(-1.3, -0.6, position.y);
+        mat3 headRot = rotY(uHead.x * (0.25 + 0.75 * headWeight)) * rotX(uHead.y * headWeight);
+        vec3 pivot = vec3(0.0, -1.0, 0.0);
+        vec3 turnedPos = headRot * (position - pivot) + pivot;
+        vec3 turnedNorm = normalize(headRot * normal);
+
+        // 2. Breathing (+ subtle audio pulse when Mac AI speaks)
+        float breathAmp = 0.006 + uAudio * 0.01;
+        vec3 homePos = turnedPos + turnedNorm * (sin(uTime * 1.4 + aRand * 60.0) * breathAmp);
+
+        // 3. Entrance
+        float t = clamp((uAssemble - aRand * 0.45) / 0.55, 0.0, 1.0);
+        float e = t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0;
+
+        float ringAngle = aRand * 6.28318530718;
+        float rRing = uRingRadius * (1.0 + (r2 - 0.5) * 0.06);
+        // Clockwise from 12 o'clock in screen space (x = cos(a - PI/2), y = -sin(a - PI/2))
+        float aScreen = ringAngle - 1.57079632679;
+        vec3 startPos = uRingCenter + vec3(cos(aScreen) * rRing, -sin(aScreen) * rRing, 0.0);
+
+        vec3 arcOffset = vec3(
+          sin(aRand * 40.0 + uTime * 0.3),
+          cos(aRand * 31.0),
+          0.9 + r2 * 1.4
+        ) * sin(e * 3.14159265359) * 0.45;
+
+        vec3 worldPos = mix(startPos, homePos, e) + arcOffset;
+
+        // 4. Light terms
+        vec3 toLight = uLight - worldPos;
+        float dist2 = dot(toLight, toLight);
+        vec3 toLightDir = normalize(toLight);
+        float lit = max(dot(turnedNorm, toLightDir), 0.0) / (1.0 + dist2 * 0.32);
+
+        vec3 keyDir = normalize(vec3(-0.5, 0.6, 0.7));
+        float key = max(dot(turnedNorm, keyDir), 0.0);
+
+        vec3 viewNorm = normalize(mat3(viewMatrix) * turnedNorm);
+        float facing = viewNorm.z;
+        float rim = pow(1.0 - abs(facing), 3.0);
+
+        // 5. Brightness
+        float b = 0.3 + key * 0.22 + lit * 1.5 + rim * 0.14;
+        b *= mix(0.55, 1.0, smoothstep(-0.3, 0.25, facing));
+
+        // 6. Depth
+        float ridge = aShade.x;
+        float thin = aShade.y;
+        b *= (ridge > 0.0 ? (1.0 + ridge * 0.7) : (1.0 + ridge * 0.5));
+        b += thin * (0.26 + key * 0.3);
+
+        // 7. Parts
+        if (aPart > 1.5 && aPart < 2.5) {
+          b *= 0.9;
+        } else if (aPart > 2.5) {
+          b *= 0.78;
+          if (aPart > 3.5) {
+            b *= 0.7;
+          }
+        }
+        b *= (0.7 + r2 * 0.5);
+
+        // 8. Glint (leaf & visor dots)
+        float glint = 0.0;
+        if (aPart > 1.5) {
+          glint = smoothstep(0.09, 0.0, abs(position.x - uGlint));
+          b += glint * 1.2;
+        }
+        b += uAudio * (aPart > 2.5 ? 0.35 : 0.12);
+
+        // 9. Shine
+        float band = turnedPos.y - turnedPos.x * 0.5 - uShine;
+        float shine = exp(-band * band * 4.0);
+        b += shine * 1.3;
+
+        vBrightness = b;
+        vGlint = glint;
+        vShine = shine;
+
+        // 10. Alpha
+        vAlpha = mix(0.75, 1.0, e);
+
+        // 11. Size
+        vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);
+        float viewDepth = max(0.1, -mvPosition.z);
+        gl_Position = projectionMatrix * mvPosition;
+        gl_PointSize = uSize * (0.45 + r2 * r2 * 1.3) * (1.0 + shine * 0.6) / viewDepth;
+      }
+    `;
+
+    const bustFragmentShader = /* glsl */`
+      uniform vec3 uInk;
+      uniform vec3 uBlue;
+      uniform vec3 uCream;
+
+      varying float vPart;
+      varying float vBrightness;
+      varying float vGlint;
+      varying float vShine;
+      varying float vAlpha;
+
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+
+        float alpha = exp(-16.0 * r2) * vAlpha;
+
+        vec3 ink = uInk;
+        ink = mix(ink, uCream, clamp(vShine * 0.6, 0.0, 1.0));
+        if (vPart > 3.5) {
+          ink = mix(ink, uBlue, 0.6);
+        }
+        ink = mix(ink, uBlue, clamp(vGlint * 0.7, 0.0, 1.0));
+
+        gl_FragColor = vec4(ink * vBrightness * alpha, 1.0);
+      }
+    `;
+
+    // Cursor light shader
+    const lightMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uSize: { value: 240 * dpr },
+        uOn: { value: reducedMotion ? 1.0 : 0.0 },
+        uColor: { value: new THREE.Color(0xf0e5c8) }
+      },
+      vertexShader: /* glsl */`
+        uniform float uSize;
+        uniform float uOn;
+        void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          float depth = max(0.1, -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+          gl_PointSize = uSize * uOn / depth;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform vec3 uColor;
+        void main() {
+          float r = length(gl_PointCoord - 0.5) * 2.0;
+          if (r > 1.0) discard;
+          float core = smoothstep(0.14, 0.08, r);
+          float glow = exp(-4.0 * r) * 0.45 + exp(-12.0 * r) * 0.7;
+          vec3 col = mix(uColor, vec3(1.0), core) * (core + glow);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+
+    const lightGeo = new THREE.BufferGeometry();
+    lightGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0]), 3));
+    const lightPoints = new THREE.Points(lightGeo, lightMaterial);
+    lightPoints.frustumCulled = false;
+    lightPoints.position.set(-1.4, 1.2, 1.6);
+    scene.add(lightPoints);
+
+    // Dust (900 points)
+    const DUST_COUNT = 900;
+    const dustPos = new Float32Array(DUST_COUNT * 3);
+    const dustRand = new Float32Array(DUST_COUNT);
+    for (let i = 0; i < DUST_COUNT; i++) {
+      dustPos[i * 3] = (Math.random() * 18) - 9;
+      dustPos[i * 3 + 1] = (Math.random() * 12) - 6;
+      dustPos[i * 3 + 2] = (Math.random() * 8) - 6;
+      dustRand[i] = Math.random();
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    dustGeo.setAttribute('aRand', new THREE.BufferAttribute(dustRand, 1));
+
+    const dustMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uDpr: { value: dpr },
+        uOn: { value: reducedMotion ? 1.0 : 0.0 },
+        uInk: { value: new THREE.Color(0xc9d4b8) }
+      },
+      vertexShader: /* glsl */`
+        attribute float aRand;
+        uniform float uTime;
+        uniform float uDpr;
+        uniform float uOn;
+        varying float vBright;
+        void main() {
+          float y = mod(position.y + 6.0 + uTime * (0.03 + aRand * 0.05), 12.0) - 6.0;
+          float x = position.x + sin(uTime * 0.2 + aRand * 40.0) * 0.15;
+          vec3 p = vec3(x, y, position.z);
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          float depth = max(0.1, -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+          gl_PointSize = 22.0 * uDpr * (0.5 + aRand) / depth;
+          vBright = (0.1 + aRand * 0.18) * uOn;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform vec3 uInk;
+        varying float vBright;
+        void main() {
+          vec2 c = gl_PointCoord - 0.5;
+          float r2 = dot(c, c);
+          if (r2 > 0.25) discard;
+          float alpha = exp(-16.0 * r2);
+          gl_FragColor = vec4(uInk * vBright * alpha, 1.0);
+        }
+      `
+    });
+    const dustPoints = new THREE.Points(dustGeo, dustMaterial);
+    dustPoints.frustumCulled = false;
+    scene.add(dustPoints);
+
+    let bustMaterial = null;
+    let bustPoints = null;
+    let minNonBustX = -0.6;
+    let maxNonBustX = 0.6;
+
+    onResize();
+    window.addEventListener('resize', onResize);
+
+    // Pointer tracking
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const targetPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.6);
+    const hitPoint = new THREE.Vector3();
+    let hasPointer = false;
+    let lastPointerTime = -999;
+
+    const pointerTargetLight = new THREE.Vector3(-1.4, 1.2, 1.6);
+    const currentLight = new THREE.Vector3(-1.4, 1.2, 1.6);
+    const targetHead = new THREE.Vector2(0, 0);
+    const currentHead = new THREE.Vector2(0, 0);
+
+    function updatePointer(e) {
+      const x = (e.clientX / window.innerWidth) * 2 - 1;
+      const y = -(e.clientY / window.innerHeight) * 2 + 1;
+      pointerNdc.set(x, y);
+      raycaster.setFromCamera(pointerNdc, camera);
+      if (raycaster.ray.intersectPlane(targetPlane, hitPoint)) {
+        pointerTargetLight.copy(hitPoint);
+      }
+      targetHead.set(0.5 * x, 0.18 * y);
+      hasPointer = true;
+      lastPointerTime = performance.now() * 0.001;
+    }
+
+    window.addEventListener('pointermove', updatePointer);
+    window.addEventListener('pointerdown', updatePointer);
+    window.addEventListener('pointerleave', () => {
+      hasPointer = false;
+    });
+
+    // Audio reactivity bridge for Mac AI
+    window.__macAudioLevel = 0;
+
+    async function init() {
+      try {
+        const buffer = await fetchModelWithProgress(GLB_URL);
+        const loader = new GLTFLoader();
+        const gltf = await loader.parseAsync(buffer, '');
+
+        let firstMesh = null;
+        gltf.scene.traverse((obj) => {
+          if (!firstMesh && obj.isMesh) firstMesh = obj;
+        });
+        if (!firstMesh) throw new Error('No mesh in GLB');
+
+        firstMesh.updateWorldMatrix(true, false);
+        const geom = firstMesh.geometry.clone();
+        geom.applyMatrix4(firstMesh.matrixWorld);
+        if (!geom.attributes.normal) geom.computeVertexNormals();
+
+        const built = buildDotsFromGeometry(geom);
+        minNonBustX = built.minNonBustX;
+        maxNonBustX = built.maxNonBustX;
+
+        setProgress(1);
+        if (!reducedMotion) {
+          await new Promise((r) => setTimeout(r, 380));
+        }
+
+        bustMaterial = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            uTime: { value: 0 },
+            uAssemble: { value: reducedMotion ? 1.0 : 0.0 },
+            uSize: { value: 26 * dpr },
+            uGlint: { value: -9.0 },
+            uShine: { value: 99.0 },
+            uHead: { value: new THREE.Vector2(0, 0) },
+            uLight: { value: currentLight },
+            uRingCenter: { value: ringCenter },
+            uRingRadius: { value: ringRadiusWorld },
+            uInk: { value: new THREE.Color(0xc9d4b8) },
+            uBlue: { value: new THREE.Color(0x7fa8a3) },
+            uCream: { value: new THREE.Color(0xf0e5c8) },
+            uAudio: { value: 0 }
+          },
+          vertexShader: bustVertexShader,
+          fragmentShader: bustFragmentShader
+        });
+
+        bustPoints = new THREE.Points(built.geometry, bustMaterial);
+        bustPoints.frustumCulled = false;
+        scene.add(bustPoints);
+
+        if (reducedMotion) {
+          pageEl.setAttribute('data-phase', 'ready');
+        }
+
+        let startMs = performance.now();
+        let lastMs = startMs;
+        let phaseReady = reducedMotion;
+
+        function animate(nowMs) {
+          requestAnimationFrame(animate);
+          const dt = Math.min(0.05, (nowMs - lastMs) * 0.001);
+          lastMs = nowMs;
+          const t = (nowMs - startMs) * 0.001;
+
+          if (!reducedMotion) {
+            const uAssemble = Math.min(1, t / 2.6);
+            bustMaterial.uniforms.uAssemble.value = uAssemble;
+            bustMaterial.uniforms.uTime.value = t;
+            dustMaterial.uniforms.uTime.value = t;
+
+            // Light & dust fade-in
+            const lightTargetOn = Math.min(1, 1.6 * uAssemble);
+            lightMaterial.uniforms.uOn.value += (lightTargetOn - lightMaterial.uniforms.uOn.value) * (1 - Math.exp(-dt * 4));
+            dustMaterial.uniforms.uOn.value += (1 - dustMaterial.uniforms.uOn.value) * (1 - Math.exp(-dt * 0.8));
+
+            if (!phaseReady && uAssemble > 0.55) {
+              phaseReady = true;
+              pageEl.setAttribute('data-phase', 'ready');
+            }
+
+            // Shine (2.34 s -> 4.54 s)
+            if (t >= 2.34 && t <= 4.54) {
+              const s = (t - 2.34) / 2.2;
+              bustMaterial.uniforms.uShine.value = 2.8 - (1 - Math.pow(1 - s, 2)) * 7.4;
+            } else {
+              bustMaterial.uniforms.uShine.value = 99.0;
+            }
+
+            // Glint (t = 4.6 s, then every 4.2 s, duration 0.9 s)
+            if (t >= 4.6) {
+              const cycle = (t - 4.6) % 4.2;
+              if (cycle <= 0.9) {
+                const u = cycle / 0.9;
+                const g0 = minNonBustX - 0.15;
+                const g1 = maxNonBustX + 0.15;
+                bustMaterial.uniforms.uGlint.value = g0 + (g1 - g0) * u;
+              } else {
+                bustMaterial.uniforms.uGlint.value = -9.0;
+              }
+            }
+          }
+
+          bustMaterial.uniforms.uAudio.value += ((window.__macAudioLevel || 0) - bustMaterial.uniforms.uAudio.value) * (1 - Math.exp(-dt * 12));
+
+          // Pointer vs idle orbit
+          const nowSec = nowMs * 0.001;
+          const pointerIdle = !hasPointer || (nowSec - lastPointerTime > 1.5);
+
+          if (reducedMotion) {
+            if (!pointerIdle) {
+              currentLight.copy(pointerTargetLight);
+            }
+            currentHead.set(0, 0);
+          } else if (!pointerIdle) {
+            const lightFactor = 1 - Math.exp(-dt * 5);
+            const headFactor = 1 - Math.exp(-dt * 3);
+            currentLight.lerp(pointerTargetLight, lightFactor);
+            currentHead.lerp(targetHead, headFactor);
+          } else {
+            const orbitLight = new THREE.Vector3(
+              1.9 * Math.sin(0.45 * t),
+              0.5 + 0.8 * Math.cos(0.33 * t),
+              2.6
+            );
+            const orbitHead = new THREE.Vector2(
+              0.35 * Math.sin(0.45 * t),
+              0.12 * Math.cos(0.33 * t)
+            );
+            const factor = 1 - Math.exp(-dt * 1.5);
+            currentLight.lerp(orbitLight, factor);
+            currentHead.lerp(orbitHead, factor);
+          }
+
+          lightPoints.position.copy(currentLight);
+          bustMaterial.uniforms.uLight.value.copy(currentLight);
+          bustMaterial.uniforms.uHead.value.set(currentHead.x, -currentHead.y);
+
+          renderer.render(scene, camera);
+        }
+
+        requestAnimationFrame(animate);
+      } catch (err) {
+        console.error('Failed to load bust:', err);
+        counterEl.textContent = 'Could not load';
+        counterEl.classList.add('is-error');
+        labelEl.textContent = 'Refresh to try again';
+      }
+    }
+
+    init();
+  </script>
+
+  <!-- Mac AI Voice Assistant & Tool Logic -->
+  <script>
+    const UI = {
+      page: document.querySelector('.page'),
+      setupModal: document.getElementById('setupModal'),
+      closeSetupModalBtn: document.getElementById('closeSetupModalBtn'),
+      startBtn: document.getElementById('startSessionBtn'),
+      apiKeyInput: document.getElementById('apiKey'),
+      callBtn: document.getElementById('callBtn'),
+      statusText: document.getElementById('statusText'),
+      statusDot: document.getElementById('statusDot'),
+      transcript: document.getElementById('transcript'),
+      transcriptDrawer: document.getElementById('transcriptDrawer'),
+      toggleDrawerBtn: document.getElementById('toggleDrawerBtn'),
+      closeDrawerBtn: document.getElementById('closeDrawerBtn'),
+      openSetupBtn: document.getElementById('openSetupBtn'),
+      imageModal: document.getElementById('imageModal'),
+      closeImageModalBtn: document.getElementById('closeImageModalBtn'),
+      imageModalPrompt: document.getElementById('imageModalPrompt'),
+      imageModalSrc: document.getElementById('imageModalSrc'),
+      downloadImageBtn: document.getElementById('downloadImageBtn')
+    };
+
+    let isCallActive = false;
+    let ws = null;
+    let audioContext = null;
+    let mediaStream = null;
+    let scriptProcessor = null;
+    let nextPlayTime = 0;
+
+    let activeBubble = null;
+    let activeRole = null;
+    let activeSources = [];
+
+    let micAnalyser = null;
+    let aiAnalyser = null;
+    let visualizerId = null;
+
+    function syncCursorMode() {
+      const anyOpen =
+        !UI.setupModal.classList.contains('hidden') ||
+        !UI.imageModal.classList.contains('hidden') ||
+        UI.transcriptDrawer.classList.contains('open');
+      UI.page.classList.toggle('ui-open', anyOpen);
+    }
+
+    function openSetupModal() {
+      UI.setupModal.classList.remove('hidden');
+      syncCursorMode();
+    }
+
+    function closeSetupModal() {
+      UI.setupModal.classList.add('hidden');
+      syncCursorMode();
+    }
+
+    UI.openSetupBtn.addEventListener('click', openSetupModal);
+    UI.closeSetupModalBtn.addEventListener('click', closeSetupModal);
+    UI.setupModal.addEventListener('click', (e) => {
+      if (e.target === UI.setupModal) closeSetupModal();
+    });
+
+    UI.toggleDrawerBtn.addEventListener('click', () => {
+      UI.transcriptDrawer.classList.toggle('open');
+      syncCursorMode();
+    });
+    UI.closeDrawerBtn.addEventListener('click', () => {
+      UI.transcriptDrawer.classList.remove('open');
+      syncCursorMode();
+    });
+
+    function connectWebSocket(key) {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        ws.close();
+      }
+
+      updateStatus('Connecting...', 'speaking');
+
+      const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${key}`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        updateStatus('Mac AI · Ready', 'ready');
+        startWakeWordDetection();
+
+        const currentDate = new Date().toString();
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const systemPrompt = `You are Mac, a helpful and premium AI voice assistant running on a futuristic robotic platform.
+        Speak concisely, directly, and naturally. Keep your responses short for swift vocal interactions.
+        CRITICAL CONTEXT: The current date and time is ${currentDate}. The user is in the ${timeZone} timezone.
+        Always check availability first before booking a meeting to prevent double-booking. When booking or checking, format dates strictly to ISO 8601 offset to the user's timezone.
+        You can also open desktop applications (like WhatsApp, Chrome, Spotify, Calculator, Notes) or websites (like YouTube, Gmail) on the user's computer when requested using the open_application tool.
+        You can also generate/make images of things using the generate_image tool when requested by the user.`;
+
+        ws.send(JSON.stringify({
+          setup: {
+            model: "models/gemini-3.1-flash-live-preview",
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } }
+            },
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            tools: [{
+              functionDeclarations: [
+                {
+                  name: "check_availability",
+                  description: "Checks the user's calendar for busy slots on a given day.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      date: { type: "STRING", description: "ISO 8601 date to check (e.g., 2026-05-26T00:00:00+05:30)" }
+                    },
+                    required: ["date"]
+                  }
+                },
+                {
+                  name: "book_meeting",
+                  description: "Schedules a meeting on the calendar.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      title: { type: "STRING", description: "Meeting title" },
+                      date_time: { type: "STRING", description: "ISO 8601 date and time (e.g., 2026-05-26T09:00:00+05:30)" },
+                      guest_email: { type: "STRING", description: "Guest email address" }
+                    },
+                    required: ["title", "date_time", "guest_email"]
+                  }
+                },
+                {
+                  name: "open_application",
+                  description: "Opens a basic desktop application (e.g., WhatsApp, Chrome, Spotify, Calculator, Notes) or a website (e.g., YouTube, Gmail) on the user's computer.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      application_name: { type: "STRING", description: "Name of the application or website to open (e.g., WhatsApp, YouTube, Chrome, Spotify)" }
+                    },
+                    required: ["application_name"]
+                  }
+                },
+                {
+                  name: "generate_image",
+                  description: "Generates an image of something based on user prompt and shows it on the screen.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      prompt: { type: "STRING", description: "Detailed description of the image to generate" }
+                    },
+                    required: ["prompt"]
+                  }
+                }
+              ]
+            }]
+          }
+        }));
+      };
+
+      ws.onmessage = async (event) => {
+        const msg = JSON.parse(event.data.text ? await event.data.text() : event.data);
+
+        if (msg.toolCall) {
+          const functionCalls = msg.toolCall.functionCalls;
+          const responses = [];
+
+          for (const call of functionCalls) {
+            const args = call.args;
+            const apiBase = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+              ? 'http://127.0.0.1:5000'
+              : '';
+
+            let endpoint = "";
+            let visualOutput = "";
+
+            if (call.name === "book_meeting") {
+              endpoint = `${apiBase}/api/book_meeting`;
+              visualOutput = `book_meeting()\n↳ Title: ${args.title}\n↳ Time: ${args.date_time}`;
+            } else if (call.name === "check_availability") {
+              endpoint = `${apiBase}/api/check_availability`;
+              visualOutput = `check_availability()\n↳ Date: ${args.date}`;
+            } else if (call.name === "open_application") {
+              endpoint = `${apiBase}/api/open_application`;
+              visualOutput = `open_application()\n↳ App: ${args.application_name}`;
+            } else if (call.name === "generate_image") {
+              endpoint = `${apiBase}/api/generate_image`;
+              visualOutput = `generate_image()\n↳ Prompt: ${args.prompt}`;
+            }
+
+            addToolCard(visualOutput);
+
+            try {
+              const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(args)
+              });
+              const data = await res.json();
+
+              if (call.name === "generate_image" && data.image_url) {
+                addImageMessage(data.image_url, args.prompt, "ai-msg");
+              }
+
+              if (call.name === "open_application" && data.url) {
+                window.open(data.url, '_blank');
+              }
+
+              responses.push({ id: call.id, name: call.name, response: { output: data.result } });
+            } catch (error) {
+              console.error("Backend Error:", error);
+              responses.push({ id: call.id, name: call.name, response: { output: "Error connecting to local Python API." } });
+            }
+          }
+
+          ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+        }
+
+        if (msg.serverContent) {
+          const content = msg.serverContent;
+
+          if (content.interrupted) {
+            setSpeakingState(false);
+            nextPlayTime = audioContext ? audioContext.currentTime : 0;
+            activeBubble = null;
+            activeSources.forEach(source => { try { source.stop(); } catch (e) {} });
+            activeSources = [];
+          }
+
+          if (content.inputTranscription && content.inputTranscription.text) {
+            addMessage(content.inputTranscription.text + " ", 'user-msg', true);
+          }
+
+          if (content.outputTranscription && content.outputTranscription.text) {
+            setSpeakingState(true);
+            addMessage(content.outputTranscription.text, 'ai-msg', true);
+          }
+
+          if (content.modelTurn) {
+            for (const part of content.modelTurn.parts) {
+              if (part.inlineData) {
+                playAudioBase64(part.inlineData.data);
+              }
+            }
+          }
+
+          if (content.turnComplete) {
+            setSpeakingState(false);
+            activeBubble = null;
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        updateStatus('Mac AI · Off', '');
+        stopWakeWordDetection();
+      };
+
+      ws.onerror = (e) => {
+        console.error("WebSocket error:", e);
+        updateStatus('Mac AI · Error', '');
+        stopWakeWordDetection();
+      };
+    }
+
+    UI.startBtn.addEventListener('click', () => {
+      const key = UI.apiKeyInput.value.trim();
+      if (!key) return alert("API Key is required.");
+      localStorage.setItem('gemini_live_api_key', key);
+      closeSetupModal();
+      connectWebSocket(key);
+    });
+
+    async function toggleVoiceCall() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        const savedKey = localStorage.getItem('gemini_live_api_key');
+        if (!savedKey) {
+          openSetupModal();
+          return;
+        }
+        connectWebSocket(savedKey);
+        return;
+      }
+
+      isCallActive = !isCallActive;
+
+      if (isCallActive) {
+        stopWakeWordDetection();
+        updateStatus('Listening...', 'live');
+
+        try {
+          audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+          nextPlayTime = audioContext.currentTime;
+
+          micAnalyser = audioContext.createAnalyser();
+          aiAnalyser = audioContext.createAnalyser();
+          micAnalyser.fftSize = 256;
+          aiAnalyser.fftSize = 256;
+          startVisualizer();
+
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true }
+          });
+
+          const source = audioContext.createMediaStreamSource(mediaStream);
+          source.connect(micAnalyser);
+
+          scriptProcessor = audioContext.createScriptProcessor(1024, 1, 1);
+          scriptProcessor.onaudioprocess = (e) => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              const float32Data = e.inputBuffer.getChannelData(0);
+              ws.send(JSON.stringify({
+                realtimeInput: {
+                  audio: { mimeType: "audio/pcm;rate=16000", data: float32ToBase64(float32Data) }
+                }
+              }));
+            }
+          };
+
+          source.connect(scriptProcessor);
+          scriptProcessor.connect(audioContext.destination);
+        } catch (err) {
+          console.error("Mic Access Error:", err);
+          isCallActive = false;
+          window.__macAudioLevel = 0;
+          updateStatus('Mac AI · Ready', 'ready');
+          startWakeWordDetection();
+        }
+      } else {
+        updateStatus('Mac AI · Ready', 'ready');
+        window.__macAudioLevel = 0;
+        if (visualizerId) cancelAnimationFrame(visualizerId);
+        if (scriptProcessor) scriptProcessor.disconnect();
+        if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+        if (audioContext) audioContext.close();
+        startWakeWordDetection();
+      }
+    }
+
+    UI.callBtn.addEventListener('click', toggleVoiceCall);
+
+    function startVisualizer() {
+      const micData = new Uint8Array(micAnalyser.frequencyBinCount);
+      const aiData = new Uint8Array(aiAnalyser.frequencyBinCount);
+
+      function render() {
+        if (!isCallActive) return;
+        micAnalyser.getByteFrequencyData(micData);
+        aiAnalyser.getByteFrequencyData(aiData);
+
+        const micVol = micData.reduce((a, b) => a + b, 0) / micData.length;
+        const aiVol = aiData.reduce((a, b) => a + b, 0) / aiData.length;
+        window.__macAudioLevel = Math.min(1, (aiVol * 1.4 + micVol * 0.4) / 180);
+
+        visualizerId = requestAnimationFrame(render);
+      }
+      render();
+    }
+
+    function float32ToBase64(float32Array) {
+      const buffer = new ArrayBuffer(float32Array.length * 2);
+      const view = new DataView(buffer);
+      for (let i = 0; i < float32Array.length; i++) {
+        const s = Math.max(-1, Math.min(1, float32Array[i]));
+        view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      let binary = '';
+      const bytes = new Uint8Array(buffer);
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary);
+    }
+
+    function playAudioBase64(base64) {
+      if (!audioContext) return;
+      const binary = atob(base64);
+      const buffer = new ArrayBuffer(binary.length);
+      const view = new DataView(buffer);
+      for (let i = 0; i < binary.length; i++) view.setUint8(i, binary.charCodeAt(i));
+
+      const int16Array = new Int16Array(buffer);
+      const audioBuffer = audioContext.createBuffer(1, int16Array.length, 24000);
+      const channelData = audioBuffer.getChannelData(0);
+      for (let i = 0; i < int16Array.length; i++) channelData[i] = int16Array[i] / 32768.0;
+
+      const source = audioContext.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(aiAnalyser);
+      aiAnalyser.connect(audioContext.destination);
+
+      const startTime = Math.max(audioContext.currentTime, nextPlayTime);
+      source.start(startTime);
+      nextPlayTime = startTime + audioBuffer.duration;
+
+      activeSources.push(source);
+      source.onended = () => {
+        activeSources = activeSources.filter(s => s !== source);
+      };
+    }
+
+    function showImageModal(imageUrl, prompt) {
+      UI.imageModalSrc.src = imageUrl;
+      UI.imageModalPrompt.innerText = `"${prompt}"`;
+      UI.downloadImageBtn.href = imageUrl;
+      UI.imageModal.classList.remove('hidden');
+      syncCursorMode();
+    }
+
+    function addImageMessage(imageUrl, prompt, typeClass) {
+      const container = document.createElement('div');
+      container.className = `message ${typeClass}`;
+      container.style.cursor = 'pointer';
+      container.style.textDecoration = 'underline';
+      container.innerHTML = `Generated: "${prompt}" (Click to view)`;
+      container.addEventListener('click', () => showImageModal(imageUrl, prompt));
+
+      UI.transcript.appendChild(container);
+      UI.transcript.scrollTop = UI.transcript.scrollHeight;
+      activeBubble = null;
+      activeRole = null;
+
+      showImageModal(imageUrl, prompt);
+    }
+
+    function updateStatus(text, dotClass) {
+      UI.statusText.innerText = text;
+      UI.statusDot.className = dotClass ? `mac-dot ${dotClass}` : 'mac-dot';
+    }
+
+    function addToolCard(text) {
+      const card = document.createElement('pre');
+      card.className = 'tool-card';
+      card.innerText = text;
+      UI.transcript.appendChild(card);
+      UI.transcript.scrollTop = UI.transcript.scrollHeight;
+      activeBubble = null;
+      activeRole = null;
+      UI.transcriptDrawer.classList.add('open');
+      syncCursorMode();
+    }
+
+    function setSpeakingState(isSpeaking) {
+      if (isSpeaking) {
+        updateStatus('Speaking...', 'speaking');
+      } else if (isCallActive) {
+        updateStatus('Listening...', 'live');
+      }
+    }
+
+    function addMessage(text, typeClass, isChunk = false) {
+      if (typeClass === 'system-msg') return;
+      if (isChunk) {
+        if (activeBubble && activeRole === typeClass) {
+          activeBubble.innerText += text;
+          UI.transcript.scrollTop = UI.transcript.scrollHeight;
+          return;
+        }
+        activeBubble = document.createElement('div');
+        activeBubble.className = `message ${typeClass}`;
+        activeBubble.innerText = text;
+        UI.transcript.appendChild(activeBubble);
+        activeRole = typeClass;
+      } else {
+        const msg = document.createElement('div');
+        msg.className = `message ${typeClass}`;
+        msg.innerText = text;
+        UI.transcript.appendChild(msg);
+        activeBubble = null;
+        activeRole = null;
+      }
+      UI.transcript.scrollTop = UI.transcript.scrollHeight;
+    }
+
+    // Wake word ("Hey Mac")
+    let wakeWordRecognizer = null;
+    let isListeningForWake = false;
+
+    function startWakeWordDetection() {
+      if (wakeWordRecognizer) return;
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return;
+
+      wakeWordRecognizer = new SpeechRecognition();
+      wakeWordRecognizer.continuous = true;
+      wakeWordRecognizer.interimResults = true;
+      wakeWordRecognizer.lang = 'en-US';
+
+      wakeWordRecognizer.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const transcript = event.results[i][0].transcript.toLowerCase();
+          if (transcript.includes('hey mac') || transcript.includes('hey max') || transcript.includes('hay mac') || transcript.includes('mac') || transcript.includes('hey mark')) {
+            triggerWakeCall();
+            break;
+          }
+        }
+      };
+
+      wakeWordRecognizer.onend = () => {
+        if (isListeningForWake && !isCallActive) {
+          try { wakeWordRecognizer.start(); } catch (err) {}
+        }
+      };
+
+      isListeningForWake = true;
+      try {
+        wakeWordRecognizer.start();
+        updateWakeHintUI('listening');
+      } catch (err) {}
+    }
+
+    function stopWakeWordDetection() {
+      isListeningForWake = false;
+      if (wakeWordRecognizer) {
+        try { wakeWordRecognizer.stop(); } catch (e) {}
+        wakeWordRecognizer = null;
+      }
+      updateWakeHintUI('active');
+    }
+
+    function triggerWakeCall() {
+      if (!isCallActive) {
+        playWakeChime();
+        setTimeout(() => {
+          toggleVoiceCall();
+        }, 600);
+      }
+    }
+
+    function playWakeChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+      } catch (e) {}
+    }
+
+    function updateWakeHintUI(state) {
+      const el = document.getElementById('wakeHint');
+      if (!el) return;
+      if (state === 'listening') {
+        el.innerText = 'Waiting for "Hey Mac"...';
+      } else if (state === 'active') {
+        el.innerText = 'Mac is listening...';
+      } else {
+        el.innerText = 'Say "Hey Mac" or click Mac AI';
+      }
+    }
+
+    UI.closeImageModalBtn.addEventListener('click', () => {
+      UI.imageModal.classList.add('hidden');
+      syncCursorMode();
+    });
+    UI.imageModal.addEventListener('click', (e) => {
+      if (e.target === UI.imageModal) {
+        UI.imageModal.classList.add('hidden');
+        syncCursorMode();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedKey = localStorage.getItem('gemini_live_api_key');
+      if (savedKey) {
+        UI.apiKeyInput.value = savedKey;
+        setTimeout(() => {
+          connectWebSocket(savedKey);
+        }, 500);
+      }
+    });
+  </script>
+</body>
+</html>
